@@ -242,8 +242,19 @@ function transformBlock(block, seenIds = new Set()) {
   switch (type) {
     case "heading":
       return createHeadingBlock({ text: textContent, level: props.level || 1, props, children, id: block.id, seenIds });
+    case "header":
+    case "headerH1":
+      return createHeadingBlock({ text: block.data?.text || textContent, level: 1, props, children, id: block.id, seenIds });
+    case "headerH2":
+      return createHeadingBlock({ text: block.data?.text || textContent, level: 2, props, children, id: block.id, seenIds });
+    case "headerH3":
+      return createHeadingBlock({ text: block.data?.text || textContent, level: 3, props, children, id: block.id, seenIds });
+    case "headerH4":
+    case "headerH5":
+    case "headerH6":
+      return createHeadingBlock({ text: block.data?.text || textContent, level: 3, props, children, id: block.id, seenIds });
     case "paragraph":
-      return createParagraphBlock({ text: textContent, props, children, id: block.id, seenIds });
+      return createParagraphBlock({ text: block.data?.text || textContent, props, children, id: block.id, seenIds });
     case "bulletListItem":
       return createBulletListItemBlock({ text: textContent, props, children, id: block.id, seenIds });
     case "numberedListItem":
@@ -252,8 +263,12 @@ function transformBlock(block, seenIds = new Set()) {
       return createCheckListItemBlock({ text: textContent, checked: props.checked, props, children, id: block.id, seenIds });
     case "quote":
       return createQuoteBlock({ text: textContent, props, children, id: block.id, seenIds });
+    case "code":
+    case "jsCode":
+      return createCodeBlock({ text: block.data?.html || block.data?.code || textContent, language: block.data?.language || "bash", props, children, id: block.id, seenIds });
     case "codeBlock":
       return createCodeBlock({ text: textContent, language: props.language, props, children, id: block.id, seenIds });
+    case "delimiter":
     case "divider":
       return createDividerBlock({ props, id: block.id, seenIds });
     case "addDoc":
@@ -267,7 +282,7 @@ function transformBlock(block, seenIds = new Set()) {
         seenIds
       });
     default:
-      return createParagraphBlock({ text: textContent, props, children, id: block.id, seenIds });
+      return createParagraphBlock({ text: block.data?.text || textContent, props, children, id: block.id, seenIds });
   }
 }
 
@@ -277,6 +292,9 @@ function extractTextFromBlock(block) {
     return block.content
       .map((item) => (typeof item === "string" ? item : item?.text || ""))
       .join("");
+  }
+  if (block.data && typeof block.data === "object") {
+    return block.data.text || block.data.html || block.data.code || "";
   }
   return block.text || "";
 }

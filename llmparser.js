@@ -82,7 +82,44 @@ function blockToMarkdown(block, depth = 0) {
     }
 
     case "paragraph": {
-      result = inlineText;
+      result = block.data?.text || inlineText;
+      break;
+    }
+
+    case "header":
+    case "headerH1": {
+      const text = block.data?.text || inlineText;
+      result = `# ${text}`;
+      break;
+    }
+
+    case "headerH2": {
+      const text = block.data?.text || inlineText;
+      result = `## ${text}`;
+      break;
+    }
+
+    case "headerH3": {
+      const text = block.data?.text || inlineText;
+      result = `### ${text}`;
+      break;
+    }
+
+    case "headerH4": {
+      const text = block.data?.text || inlineText;
+      result = `#### ${text}`;
+      break;
+    }
+
+    case "headerH5": {
+      const text = block.data?.text || inlineText;
+      result = `##### ${text}`;
+      break;
+    }
+
+    case "headerH6": {
+      const text = block.data?.text || inlineText;
+      result = `###### ${text}`;
       break;
     }
 
@@ -108,12 +145,21 @@ function blockToMarkdown(block, depth = 0) {
       break;
     }
 
+    case "code":
+    case "jsCode": {
+      const code = block.data?.html || block.data?.code || inlineText;
+      const lang = block.data?.language || "bash";
+      result = `\`\`\`${lang}\n${code}\n\`\`\``;
+      break;
+    }
+
     case "codeBlock": {
       const lang = props.language || "";
       result = `\`\`\`${lang}\n${inlineText}\n\`\`\``;
       break;
     }
 
+    case "delimiter":
     case "divider": {
       result = "---";
       break;

@@ -74,20 +74,20 @@ function CodePreviewEmbed({ fileId, title, fileType, handleUnlink, handleNavigat
         const document = data[0];
         let blocks = document?.blocks;
         if (typeof blocks === 'string') {
-          try { blocks = JSON.parse(blocks); } catch (e) {}
+          try { blocks = JSON.parse(blocks); } catch (e) { }
         }
         const blockObj = isArchFlow
           ? (blocks?.find(b => b.type === "archflow") || blocks?.[0])
           : (isJson
-              ? (blocks?.find(b => b.type === "json-analyzer") || blocks?.[0])
-              : (isDataBridge
-                  ? (blocks?.find(b => b.type === "data-bridge") || blocks?.[0])
-                  : (isPromptly
-                      ? (blocks?.find(b => b.type === "promptly") || blocks?.[0])
-                      : (isSheet
-                          ? (blocks?.find(b => b.type === "devscribe-sheet") || blocks?.[0])
-                          : blocks?.[0]))));
-        
+            ? (blocks?.find(b => b.type === "json-analyzer") || blocks?.[0])
+            : (isDataBridge
+              ? (blocks?.find(b => b.type === "data-bridge") || blocks?.[0])
+              : (isPromptly
+                ? (blocks?.find(b => b.type === "promptly") || blocks?.[0])
+                : (isSheet
+                  ? (blocks?.find(b => b.type === "devscribe-sheet") || blocks?.[0])
+                  : blocks?.[0]))));
+
         let savedData = isProtocolX ? blockObj : blockObj?.data;
         if (typeof savedData === 'string') {
           try {
@@ -231,12 +231,12 @@ function CodePreviewEmbed({ fileId, title, fileType, handleUnlink, handleNavigat
           <span style={{ fontSize: '11px', color: 'var(--dim)', backgroundColor: 'var(--border-strong)', padding: '2px 6px', borderRadius: '4px' }}>Preview</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <button 
-            onClick={async (e) => { 
-              e.stopPropagation(); 
-              setRefreshing(true); 
-              await loadPreviewData(); 
-              setRefreshing(false); 
+          <button
+            onClick={async (e) => {
+              e.stopPropagation();
+              setRefreshing(true);
+              await loadPreviewData();
+              setRefreshing(false);
             }}
             disabled={loading || refreshing}
             style={{ display: 'flex', alignItems: 'center', gap: '4px', border: '1px solid var(--border-strong)', borderRadius: '4px', padding: '2px 8px', fontSize: '12px', color: 'var(--text)', backgroundColor: 'var(--card)', cursor: previewReady ? 'pointer' : 'default', opacity: previewReady ? 1 : 0.6 }}
@@ -245,7 +245,7 @@ function CodePreviewEmbed({ fileId, title, fileType, handleUnlink, handleNavigat
             <i className={`ri-refresh-line ${(loading || refreshing) ? 'ri-spin' : ''}`}></i>
             Refresh
           </button>
-          <button 
+          <button
             onClick={(e) => { e.stopPropagation(); handleNavigate(); }}
             style={{ display: 'flex', alignItems: 'center', gap: '4px', border: '1px solid var(--border-strong)', borderRadius: '4px', padding: '2px 8px', fontSize: '12px', color: 'var(--text)', backgroundColor: 'var(--card)', cursor: 'pointer' }}
             title="Open full page"
@@ -253,7 +253,7 @@ function CodePreviewEmbed({ fileId, title, fileType, handleUnlink, handleNavigat
             <i className="ri-external-link-line"></i>
             Edit
           </button>
-          <button 
+          <button
             onClick={(e) => { e.stopPropagation(); handleUnlink(e); }}
             style={{ border: 'none', background: 'none', padding: '4px', cursor: 'pointer', color: 'var(--faint)' }}
             title="Unlink file"
@@ -262,14 +262,14 @@ function CodePreviewEmbed({ fileId, title, fileType, handleUnlink, handleNavigat
           </button>
         </div>
       </div>
-      <div style={{ position: 'relative', height: `${iframeHeight}px`, maxHeight: '800px', minHeight: '200px', width: '100%', transition: 'height 0.2s ease' }}>
+      <div style={{ position: 'relative', height: `${iframeHeight}px`, minHeight: '200px', width: '100%', transition: 'height 0.2s ease' }}>
         <iframe
           key={`${fileId}-${theme}`}
           ref={iframeRef}
           title={isArchFlow ? "Diagram Editor Preview" : (isJson ? "JSON Analyzer Preview" : (isDataBridge ? "Data Bridge Preview" : (fileType === 'protocol-x' ? "API Preview" : (fileType === 'promptly' ? "Runbook Preview" : (fileType === 'sequence-diagram' ? "Sequence Diagram Preview" : (fileType === 'sheet' ? "Spreadsheet Preview" : "Code Editor Preview"))))))}
           src={`${scheme}://${pluginId}/#/?fileId=${fileId}&preview=true&theme=${theme}`}
-          style={{ width: '100%', height: '100%', border: 'none', overflow: 'hidden' }}
-          scrolling="no"
+          style={{ width: '100%', height: '100%', border: 'none', overflow: isProtocolX ? 'auto' : 'hidden' }}
+          scrolling={isProtocolX ? "auto" : "no"}
         />
         {loading && (
           <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--card)', color: 'var(--dim)', fontSize: '13px', gap: '8px' }}>
@@ -485,7 +485,7 @@ function AddDocBlockComponent({ block, editor }) {
 
   useEffect(() => {
     if (!fileId) return;
-    
+
     // We only need to resolve if it is currently classified as 'document' or undefined/empty
     if (fileType && fileType !== 'document') return;
 
@@ -497,7 +497,7 @@ function AddDocBlockComponent({ block, editor }) {
         if (window.pluginAPI?.getFileDetailsById) {
           const fileInfo = await window.pluginAPI.getFileDetailsById(fileId);
           if (!isMounted) return;
-          
+
           if (fileInfo && fileInfo.fileType && fileInfo.fileType !== 'document') {
             setActualFileType(fileInfo.fileType);
             editor.updateBlock(block, {
@@ -519,7 +519,7 @@ function AddDocBlockComponent({ block, editor }) {
             const doc = docs[0];
             let blocks = doc.blocks;
             if (typeof blocks === 'string') {
-              try { blocks = JSON.parse(blocks); } catch (e) {}
+              try { blocks = JSON.parse(blocks); } catch (e) { }
             }
 
             if (Array.isArray(blocks) && blocks.length > 0) {
@@ -627,14 +627,14 @@ function AddDocBlockComponent({ block, editor }) {
                 </div>
 
                 <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
-                  <button 
+                  <button
                     onClick={() => handleLinkExisting(f, 'card')}
                     style={{ border: '1px solid var(--border-strong)', borderRadius: '4px', padding: '3px 8px', fontSize: '11px', fontWeight: 600, color: 'var(--text)', backgroundColor: 'var(--card)', cursor: 'pointer' }}
                   >
                     Link
                   </button>
                   {isEmbeddable(f.fileType) && (
-                    <button 
+                    <button
                       onClick={() => handleLinkExisting(f, 'embed')}
                       style={{ border: 'none', borderRadius: '4px', padding: '3px 8px', fontSize: '11px', fontWeight: 600, color: '#FFFFFF', backgroundColor: 'var(--accent)', cursor: 'pointer' }}
                     >
