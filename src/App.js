@@ -43,6 +43,8 @@ import { AddDocBlock, insertAddDocBlock } from './blocks/AddDocBlock';
 import { CustomCodeBlock } from './blocks/CustomCodeBlock';
 import { ColumnList, Column, getColumnSlashMenuItems } from './blocks/ColumnBlock';
 import { sanitizeBlocks, parseMarkdownWithMath } from './utils/editorUtils';
+import { SearchAndReplaceExtension } from './extensions/SearchAndReplaceExtension';
+import SearchBar from './components/SearchBar';
 import TopBar from './header/topbar';
 
 function detectContentType(content) {
@@ -306,6 +308,12 @@ function App() {
   const [isReady, setIsReady] = useState(false);
   const [saveStatus, setSaveStatus] = useState('saved'); // 'saved', 'saving', 'error'
   const [zoomLevel, setZoomLevel] = useState(100);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchOpenOptions, setSearchOpenOptions] = useState({
+    showReplace: false,
+    query: '',
+    token: 0,
+  });
 
   const handleZoomIn = () => {
     setZoomLevel(prev => Math.min(prev + 10, 200));
@@ -576,7 +584,7 @@ function App() {
         return defaultPasteHandler();
       },
       _tiptapOptions: {
-        extensions: [SymbolConversionExtension],
+        extensions: [SymbolConversionExtension, SearchAndReplaceExtension],
       }
     },
     [initialContent !== null]
@@ -819,10 +827,49 @@ function App() {
     return () => document.removeEventListener('keydown', handleBackspaceKey, true);
   }, [editor]);
 
-  // Keyboard shortcut Ctrl/Cmd + S to trigger instant save
+  const openPageSearch = useCallback(
+    ({ showReplace = false } = {}) => {
+      let selectedText = '';
+      try {
+        const sel = editor?.getSelectedText?.();
+        if (typeof sel === 'string' && sel.trim() && !sel.includes('\n') && sel.length <= 120) {
+          selectedText = sel;
+        }
+      } catch (_) {}
+
+      setSearchOpenOptions((prev) => ({
+        showReplace,
+        query: selectedText,
+        token: prev.token + 1,
+      }));
+      setIsSearchOpen(true);
+    },
+    [editor]
+  );
+
+  // Keyboard shortcuts: Cmd/Ctrl + S (save), Cmd/Ctrl + F (find), Cmd/Ctrl + H / Cmd+Opt+F (replace)
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+      const isMod = e.ctrlKey || e.metaKey;
+      if (!isMod) return;
+
+      const key = e.key?.toLowerCase();
+
+      if (key === 'f') {
+        e.preventDefault();
+        e.stopPropagation();
+        openPageSearch({ showReplace: Boolean(e.altKey) });
+        return;
+      }
+
+      if (key === 'h') {
+        e.preventDefault();
+        e.stopPropagation();
+        openPageSearch({ showReplace: true });
+        return;
+      }
+
+      if (key === 's') {
         e.preventDefault();
         if (editor) {
           if (saveTimeoutRef.current) {
@@ -832,9 +879,9 @@ function App() {
         }
       }
     };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [editor, handleSave]);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [editor, handleSave, openPageSearch]);
 
   if (!isReady || !editor) {
     return (
@@ -858,9 +905,18 @@ function App() {
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
         onZoomReset={handleZoomReset}
+        onOpenSearch={() => openPageSearch({ showReplace: false })}
       />
 
       <div className="workspace">
+        <SearchBar
+          editor={editor}
+          isOpen={isSearchOpen}
+          initialShowReplace={searchOpenOptions.showReplace}
+          initialQuery={searchOpenOptions.query}
+          openToken={searchOpenOptions.token}
+          onClose={() => setIsSearchOpen(false)}
+        />
         <main className="editor-container" id="blocknote-editor-wrapper">
           <div className="editor-paper" style={{ zoom: `${zoomLevel}%` }}>
             <BlockNoteView

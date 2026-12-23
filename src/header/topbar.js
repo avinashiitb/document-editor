@@ -14,7 +14,8 @@ function TopBar({
   zoomLevel,
   onZoomIn,
   onZoomOut,
-  onZoomReset
+  onZoomReset,
+  onOpenSearch
 }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -164,6 +165,17 @@ function TopBar({
       </div>
 
       <div className="topbar-right" style={{ gap: '6px' }}>
+        {onOpenSearch && (
+          <button
+            onClick={onOpenSearch}
+            className="export-icon-btn"
+            title="Find in page (Cmd/Ctrl + F)"
+            aria-label="Find in page"
+            style={{ width: '30px', height: '30px', fontSize: '14px' }}
+          >
+            <i className="ri-search-line"></i>
+          </button>
+        )}
         <div className="zoom-controls" style={{ display: 'flex', alignItems: 'center', gap: '4px', marginRight: '6px' }}>
           <button
             onClick={onZoomOut}
