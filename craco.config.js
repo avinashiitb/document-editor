@@ -15,4 +15,13 @@ module.exports = {
       return webpackConfig;
     },
   },
+  jest: {
+    configure: (jestConfig) => {
+      // Allow Jest/Babel to transform ESM-only BlockNote 0.57+ and Tiptap/ProseMirror dependencies
+      jestConfig.transformIgnorePatterns = [
+        'node_modules/(?!(@blocknote|@tiptap|prosemirror-|katex|frimousse|@handlewithcare|orderedmap|rope-sequence|w3c-keyname|lib0|y-prosemirror|yjs)/)',
+      ];
+      return jestConfig;
+    },
+  },
 };

@@ -2,12 +2,29 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import './App.css';
 import { Extension, textInputRule, InputRule } from "@tiptap/core";
 
-import { defaultBlockSpecs, BlockNoteSchema } from "@blocknote/core";
-import { SideMenuExtension } from "@blocknote/core/extensions";
+import { BlockNoteSchema, combineByGroup } from "@blocknote/core";
+import { blockTable } from "@blocknote/core/blocks/block-table";
+import {
+  SideMenuExtension,
+  filterSuggestionItems,
+  insertOrUpdateBlockForSlashMenu,
+} from "@blocknote/core/extensions";
+import * as locales from "@blocknote/core/locales";
+import {
+  createReactInlineMathSpec,
+  createReactMathBlockSpec,
+  getMathBlockTypeSelectItems,
+  getMathSlashMenuItems,
+  locales as mathLocales,
+} from "@blocknote/math-block";
+import "@blocknote/math-block/style.css";
 import {
   useCreateBlockNote,
   getDefaultReactSlashMenuItems,
   SuggestionMenuController,
+  FormattingToolbar,
+  FormattingToolbarController,
+  blockTypeSelectItems,
   SideMenuController,
   SideMenu,
   DragHandleButton,
@@ -25,7 +42,7 @@ import "@blocknote/core/fonts/inter.css";
 import { AddDocBlock, insertAddDocBlock } from './blocks/AddDocBlock';
 import { CustomCodeBlock } from './blocks/CustomCodeBlock';
 import { ColumnList, Column, getColumnSlashMenuItems } from './blocks/ColumnBlock';
-import { sanitizeBlocks } from './utils/editorUtils';
+import { sanitizeBlocks, parseMarkdownWithMath } from './utils/editorUtils';
 import TopBar from './header/topbar';
 
 function detectContentType(content) {
@@ -41,7 +58,8 @@ function detectContentType(content) {
   if (
     content.includes('# ') ||
     content.includes('## ') ||
-    content.includes('```')
+    content.includes('```') ||
+    content.includes('$$')
   ) {
     return 'markdown';
   }
@@ -135,9 +153,9 @@ const BlockConvertItem = (props) => {
   const Components = useComponentsContext();
   const [searchQuery, setSearchQuery] = useState("");
   const editor = useBlockNoteEditor();
-  const block = useExtensionState(SideMenuExtension, {
+  const blockId = useExtensionState(SideMenuExtension, {
     editor,
-    selector: (state) => state?.block,
+    selector: (state) => state?.blockId,
   });
 
   const conversionItems = [
@@ -151,6 +169,7 @@ const BlockConvertItem = (props) => {
     { type: "toggleListItem", label: "Toggle List", icon: "ri-arrow-right-s-line" },
     { type: "quote", label: "Quote", icon: "ri-double-quotes-l" },
     { type: "codeBlock", label: "Code Block", icon: "ri-code-box-line" },
+    { type: "mathBlock", label: "Math Block", icon: "ri-functions" },
   ];
 
   const filteredItems = conversionItems.filter((item) =>
@@ -191,6 +210,7 @@ const BlockConvertItem = (props) => {
                 key={idx}
                 className={"bn-menu-item"}
                 onClick={() => {
+                  const block = blockId ? editor.getBlock(blockId) : undefined;
                   if (block) {
                     if (item.type === "heading") {
                       editor.updateBlock(block, { type: "heading", props: { level: item.level } });
@@ -237,17 +257,44 @@ const CustomSideMenu = (props) => (
   </SideMenu>
 );
 
-// Destructure defaultBlockSpecs to exclude the default codeBlock spec
-const { codeBlock: _, ...restDefaultBlockSpecs } = defaultBlockSpecs;
+// Schema Definition using typed schema.except() and .extend()
+// Replaces default codeBlock with CustomCodeBlock, replaces simple table with opt-in Block Tables,
+// and adds Math (block + inline), AddDocBlock, and multi-column blocks.
+const schema = BlockNoteSchema.create()
+  .except({ blockSpecs: ["codeBlock", "table"] })
+  .extend({
+    blockSpecs: {
+      blockTable,
+      mathBlock: createReactMathBlockSpec(),
+      addDoc: AddDocBlock(),
+      codeBlock: CustomCodeBlock(),
+      column_list: ColumnList(),
+      column: Column(),
+    },
+    inlineContentSpecs: {
+      math: createReactInlineMathSpec(),
+    },
+  });
 
-// Schema Definition using custom block spec
-const schema = BlockNoteSchema.create({
-  blockSpecs: {
-    ...restDefaultBlockSpecs,
-    addDoc: AddDocBlock(),
-    codeBlock: CustomCodeBlock(),
-    column_list: ColumnList(),
-    column: Column(),
+const getBlockTableSlashMenuItem = (editor) => ({
+  ...editor.dictionary.slash_menu.table,
+  key: "block_table",
+  icon: <i className="ri-table-2" style={{ fontSize: "16px" }} />,
+  onItemClick: () => {
+    const emptyCell = () => ({
+      type: "blockTableCell",
+      content: [{ type: "paragraph", content: "" }],
+    });
+    insertOrUpdateBlockForSlashMenu(editor, {
+      type: "blockTable",
+      content: {
+        type: "blockTableContent",
+        rows: [
+          { cells: [emptyCell(), emptyCell(), emptyCell()] },
+          { cells: [emptyCell(), emptyCell(), emptyCell()] },
+        ],
+      },
+    });
   },
 });
 
@@ -462,8 +509,15 @@ function App() {
   const editor = useCreateBlockNote(
     {
       schema: schema,
+      dictionary: {
+        ...locales.en,
+        math: mathLocales.en,
+      },
       initialContent: initialContent || undefined,
       uploadFile: handleUploadFile,
+      sideMenu: {
+        hoverMargin: 60,
+      },
       tables: {
         headers: true,
         splitCells: true,
@@ -494,7 +548,9 @@ function App() {
 
           if (!isInCode) {
             try {
-              const blocks = sanitizeBlocks(editor.tryParseMarkdownToBlocks(text));
+              const blocks = parseMarkdownWithMath(text, (md) =>
+                editor.tryParseMarkdownToBlocks(md)
+              );
               const currentBlock = editor.getTextCursorPosition()?.block;
               const isBlockEmpty = currentBlock && (
                 !currentBlock.content ||
@@ -813,19 +869,29 @@ function App() {
               theme={theme}
               slashMenu={false}
               sideMenu={false}
+              formattingToolbar={false}
             >
+              <FormattingToolbarController
+                formattingToolbar={() => (
+                  <FormattingToolbar
+                    blockTypeSelectItems={[
+                      ...blockTypeSelectItems(editor),
+                      ...getMathBlockTypeSelectItems(editor),
+                    ]}
+                  />
+                )}
+              />
               <SuggestionMenuController
                 triggerCharacter={"/"}
                 getItems={async (query) => {
-                  const items = [
-                    ...getDefaultReactSlashMenuItems(editor),
-                    ...getColumnSlashMenuItems(editor),
-                    insertAddDocBlock(editor)
-                  ];
-                  return items.filter(item =>
-                    item.title.toLowerCase().includes(query.toLowerCase()) ||
-                    item.aliases?.some(alias => alias.toLowerCase().includes(query.toLowerCase()))
+                  const items = combineByGroup(
+                    getDefaultReactSlashMenuItems(editor),
+                    [getBlockTableSlashMenuItem(editor)],
+                    getMathSlashMenuItems(editor),
+                    getColumnSlashMenuItems(editor),
+                    [insertAddDocBlock(editor)]
                   );
+                  return filterSuggestionItems(items, query);
                 }}
               />
               <SideMenuController sideMenu={CustomSideMenu} />
