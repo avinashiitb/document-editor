@@ -165,12 +165,35 @@ function blockToMarkdown(block, depth = 0) {
       break;
     }
 
-    case "table": {
-      if (props.rows && Array.isArray(props.rows)) {
-        result = props.rows
+    case "table":
+    case "blockTable": {
+      const tableRows =
+        (block.content && typeof block.content === "object" && Array.isArray(block.content.rows)
+          ? block.content.rows
+          : null) ||
+        (Array.isArray(props.rows) ? props.rows : null);
+
+      if (tableRows && tableRows.length > 0) {
+        const formatCell = (cell) => {
+          if (cell && typeof cell === "object" && !Array.isArray(cell)) {
+            if (cell.type === "blockTableCell" && Array.isArray(cell.content)) {
+              return cell.content
+                .map((b) => blockToMarkdown(b, 0))
+                .filter(Boolean)
+                .join(" ")
+                .replace(/\n+/g, " ");
+            }
+            if (cell.type === "tableCell") {
+              return inlineContentToMarkdown(cell.content);
+            }
+          }
+          return inlineContentToMarkdown(cell);
+        };
+
+        result = tableRows
           .map((row, idx) => {
             const cells = Array.isArray(row) ? row : (row.cells || []);
-            const rowStr = `| ${cells.map((c) => inlineContentToMarkdown(c)).join(" | ")} |`;
+            const rowStr = `| ${cells.map(formatCell).join(" | ")} |`;
             if (idx === 0) {
               const separator = `| ${cells.map(() => "---").join(" | ")} |`;
               return `${rowStr}\n${separator}`;
@@ -181,6 +204,12 @@ function blockToMarkdown(block, depth = 0) {
       } else {
         result = inlineText;
       }
+      break;
+    }
+
+    case "mathBlock": {
+      const latex = typeof block.content === "string" ? block.content : inlineText;
+      result = `$$\n${latex}\n$$`;
       break;
     }
 

@@ -6,11 +6,82 @@ const { v4: uuidv4 } = require("uuid");
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
+ * Parses inline Markdown (inline code, links, bold, italic, strikethrough)
+ * into BlockNote inline content items.
+ */
+function parseInlineMarkdown(text) {
+  if (typeof text !== "string" || text.length === 0) return [];
+
+  const tokens = [];
+  // Match inline code, markdown links, bold (**...**), strikethrough (~~...~~), italic (*...*)
+  const pattern = /(`[^`]+`|\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+)\*\*|~~([^~]+)~~|\*([^*\n]+)\*)/g;
+  let lastIndex = 0;
+  let match;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      tokens.push({
+        type: "text",
+        text: text.slice(lastIndex, match.index),
+        styles: {},
+      });
+    }
+
+    const full = match[0];
+    if (full.startsWith("`") && full.endsWith("`")) {
+      tokens.push({
+        type: "text",
+        text: full.slice(1, -1),
+        styles: { code: true },
+      });
+    } else if (match[2] !== undefined && match[3] !== undefined) {
+      tokens.push({
+        type: "link",
+        href: match[3],
+        content: [{ type: "text", text: match[2], styles: {} }],
+      });
+    } else if (match[4] !== undefined) {
+      tokens.push({
+        type: "text",
+        text: match[4],
+        styles: { bold: true },
+      });
+    } else if (match[5] !== undefined) {
+      tokens.push({
+        type: "text",
+        text: match[5],
+        styles: { strike: true },
+      });
+    } else if (match[6] !== undefined) {
+      tokens.push({
+        type: "text",
+        text: match[6],
+        styles: { italic: true },
+      });
+    }
+
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    tokens.push({
+      type: "text",
+      text: text.slice(lastIndex),
+      styles: {},
+    });
+  }
+
+  return tokens.length > 0 ? tokens : [{ type: "text", text, styles: {} }];
+}
+
+/**
  * Helper to normalize block content into an array of inline text/link objects
  */
-function formatBlockContent(content) {
+function formatBlockContent(content, { parseMarkdown = false } = {}) {
   if (typeof content === "string") {
-    return [{ type: "text", text: content, styles: {} }];
+    return parseMarkdown
+      ? parseInlineMarkdown(content)
+      : [{ type: "text", text: content, styles: {} }];
   }
   if (Array.isArray(content)) {
     return content.map((item) => {
@@ -23,6 +94,16 @@ function formatBlockContent(content) {
             type: "link",
             href: item.href || "",
             content: formatBlockContent(item.content || item.text || ""),
+          };
+        }
+        if (item.type === "math") {
+          return {
+            type: "math",
+            ...(item.props ? { props: item.props } : {}),
+            content:
+              typeof item.content === "string"
+                ? item.content
+                : formatBlockContent(item.content || item.text || ""),
           };
         }
         return {
@@ -53,7 +134,7 @@ function getUniqueBlockId(id, seenIds) {
 // Individual Block Transformers
 // ==========================================
 
-function createHeadingBlock({ text = "", level = 1, props = {}, children = [], id, seenIds }) {
+function createHeadingBlock({ text = "", level = 1, props = {}, children = [], id, seenIds, parseMarkdown = false }) {
   return {
     id: getUniqueBlockId(id, seenIds),
     type: "heading",
@@ -65,12 +146,12 @@ function createHeadingBlock({ text = "", level = 1, props = {}, children = [], i
       isToggleable: false,
       ...props,
     },
-    content: formatBlockContent(text),
+    content: formatBlockContent(text, { parseMarkdown }),
     children: Array.isArray(children) ? children : [],
   };
 }
 
-function createParagraphBlock({ text = "", props = {}, children = [], id, seenIds }) {
+function createParagraphBlock({ text = "", props = {}, children = [], id, seenIds, parseMarkdown = false }) {
   return {
     id: getUniqueBlockId(id, seenIds),
     type: "paragraph",
@@ -80,12 +161,12 @@ function createParagraphBlock({ text = "", props = {}, children = [], id, seenId
       textAlignment: "left",
       ...props,
     },
-    content: formatBlockContent(text),
+    content: formatBlockContent(text, { parseMarkdown }),
     children: Array.isArray(children) ? children : [],
   };
 }
 
-function createBulletListItemBlock({ text = "", props = {}, children = [], id, seenIds }) {
+function createBulletListItemBlock({ text = "", props = {}, children = [], id, seenIds, parseMarkdown = false }) {
   return {
     id: getUniqueBlockId(id, seenIds),
     type: "bulletListItem",
@@ -95,12 +176,12 @@ function createBulletListItemBlock({ text = "", props = {}, children = [], id, s
       textAlignment: "left",
       ...props,
     },
-    content: formatBlockContent(text),
+    content: formatBlockContent(text, { parseMarkdown }),
     children: Array.isArray(children) ? children : [],
   };
 }
 
-function createNumberedListItemBlock({ text = "", props = {}, children = [], id, seenIds }) {
+function createNumberedListItemBlock({ text = "", props = {}, children = [], id, seenIds, parseMarkdown = false }) {
   return {
     id: getUniqueBlockId(id, seenIds),
     type: "numberedListItem",
@@ -110,12 +191,12 @@ function createNumberedListItemBlock({ text = "", props = {}, children = [], id,
       textAlignment: "left",
       ...props,
     },
-    content: formatBlockContent(text),
+    content: formatBlockContent(text, { parseMarkdown }),
     children: Array.isArray(children) ? children : [],
   };
 }
 
-function createCheckListItemBlock({ text = "", checked = false, props = {}, children = [], id, seenIds }) {
+function createCheckListItemBlock({ text = "", checked = false, props = {}, children = [], id, seenIds, parseMarkdown = false }) {
   return {
     id: getUniqueBlockId(id, seenIds),
     type: "checkListItem",
@@ -126,12 +207,12 @@ function createCheckListItemBlock({ text = "", checked = false, props = {}, chil
       checked: Boolean(checked),
       ...props,
     },
-    content: formatBlockContent(text),
+    content: formatBlockContent(text, { parseMarkdown }),
     children: Array.isArray(children) ? children : [],
   };
 }
 
-function createQuoteBlock({ text = "", props = {}, children = [], id, seenIds }) {
+function createQuoteBlock({ text = "", props = {}, children = [], id, seenIds, parseMarkdown = false }) {
   return {
     id: getUniqueBlockId(id, seenIds),
     type: "quote",
@@ -141,7 +222,7 @@ function createQuoteBlock({ text = "", props = {}, children = [], id, seenIds })
       textAlignment: "left",
       ...props,
     },
-    content: formatBlockContent(text),
+    content: formatBlockContent(text, { parseMarkdown }),
     children: Array.isArray(children) ? children : [],
   };
 }
@@ -207,6 +288,17 @@ function createDividerBlock({ props = {}, id, seenIds }) {
   };
 }
 
+function createMathBlock({ text = "", props = {}, children = [], id, seenIds }) {
+  const latex = typeof text === "string" ? text : extractTextFromBlock({ content: text });
+  return {
+    id: getUniqueBlockId(id, seenIds),
+    type: "mathBlock",
+    props: { ...props },
+    content: latex,
+    children: Array.isArray(children) ? children : [],
+  };
+}
+
 function createAddDocBlock({ fileId, title, fileType, embedMode = "embed", props = {}, id, seenIds }) {
   const resolvedId = fileId || props.fileId || props.docId || "";
   return {
@@ -222,6 +314,146 @@ function createAddDocBlock({ fileId, title, fileType, embedMode = "embed", props
     },
     content: [],
     children: [],
+  };
+}
+
+/**
+ * Normalizes any cell format (blockTableCell, legacy tableCell, InlineContent[], or string)
+ * into a valid BlockNote 0.59 blockTableCell containing at least one block.
+ */
+function normalizeBlockTableCell(cell, { seenIds, parseMarkdown = false, isHeader = false } = {}) {
+  const applyHeaderBold = (inlineItems) => {
+    if (!isHeader || !Array.isArray(inlineItems)) return inlineItems;
+    return inlineItems.map((item) => {
+      if (item && item.type === "text") {
+        return {
+          ...item,
+          styles: { bold: true, ...(item.styles || {}) },
+        };
+      }
+      return item;
+    });
+  };
+
+  if (cell && typeof cell === "object" && !Array.isArray(cell)) {
+    if (cell.type === "blockTableCell") {
+      const nestedBlocks =
+        Array.isArray(cell.content) && cell.content.length > 0
+          ? cell.content.map((b) => transformBlock(b, seenIds)).filter(Boolean)
+          : [createParagraphBlock({ text: "", seenIds })];
+      return {
+        type: "blockTableCell",
+        props: cell.props && typeof cell.props === "object" ? cell.props : {},
+        content: nestedBlocks.length > 0 ? nestedBlocks : [createParagraphBlock({ text: "", seenIds })],
+      };
+    }
+
+    // Legacy tableCell ({ type: "tableCell", props, content })
+    const rawInline = formatBlockContent(cell.content !== undefined ? cell.content : cell.text || "", { parseMarkdown });
+    return {
+      type: "blockTableCell",
+      props: cell.props && typeof cell.props === "object" ? cell.props : {},
+      content: [
+        createParagraphBlock({
+          text: applyHeaderBold(rawInline),
+          seenIds,
+        }),
+      ],
+    };
+  }
+
+  // Raw string or InlineContent[]
+  const rawInline = formatBlockContent(cell !== undefined && cell !== null ? cell : "", { parseMarkdown });
+  return {
+    type: "blockTableCell",
+    props: {},
+    content: [
+      createParagraphBlock({
+        text: applyHeaderBold(rawInline),
+        seenIds,
+      }),
+    ],
+  };
+}
+
+/**
+ * Creates a BlockNote 0.59 `blockTable` block from either BlockNote JSON
+ * (`blockTableContent` / legacy `tableContent` / `props.rows`) or parsed Markdown rows.
+ */
+function createBlockTableBlock({
+  content,
+  props = {},
+  rows,
+  headerRows,
+  columnWidths,
+  children = [],
+  id,
+  seenIds,
+  parseMarkdown = false,
+}) {
+  const rawContentObj = content && typeof content === "object" && !Array.isArray(content) ? content : {};
+  const rawRows = Array.isArray(rows)
+    ? rows
+    : Array.isArray(rawContentObj.rows)
+      ? rawContentObj.rows
+      : Array.isArray(props.rows)
+        ? props.rows
+        : [];
+
+  const resolvedHeaderRows =
+    headerRows !== undefined
+      ? headerRows
+      : rawContentObj.headerRows !== undefined
+        ? rawContentObj.headerRows
+        : 1;
+
+  // Determine uniform column count so ProseMirror/BlockNote never receives ragged rows
+  let maxCols = 0;
+  const extractedRows = rawRows.map((row) => {
+    const cells = Array.isArray(row) ? row : Array.isArray(row?.cells) ? row.cells : [];
+    if (cells.length > maxCols) maxCols = cells.length;
+    return cells;
+  });
+
+  const normalizedRows = extractedRows.map((cells, rowIdx) => {
+    const padded = [...cells];
+    while (padded.length < maxCols) padded.push("");
+    const isHeader = Number(resolvedHeaderRows) > 0 && rowIdx < Number(resolvedHeaderRows);
+    return {
+      cells: padded.map((cell) =>
+        normalizeBlockTableCell(cell, { seenIds, parseMarkdown, isHeader })
+      ),
+    };
+  });
+
+  const rawWidths = Array.isArray(columnWidths)
+    ? columnWidths
+    : Array.isArray(rawContentObj.columnWidths)
+      ? rawContentObj.columnWidths
+      : null;
+
+  const resolvedColumnWidths =
+    rawWidths && rawWidths.length === maxCols
+      ? rawWidths
+      : Array(maxCols).fill(undefined);
+
+  const cleanProps = { ...props };
+  delete cleanProps.rows;
+
+  return {
+    id: getUniqueBlockId(id, seenIds),
+    type: "blockTable",
+    props: {
+      textColor: "default",
+      ...cleanProps,
+    },
+    content: {
+      type: "blockTableContent",
+      columnWidths: resolvedColumnWidths,
+      ...(Number(resolvedHeaderRows) > 0 ? { headerRows: Number(resolvedHeaderRows) } : {}),
+      rows: normalizedRows,
+    },
+    children: Array.isArray(children) ? children : [],
   };
 }
 
@@ -268,6 +500,18 @@ function transformBlock(block, seenIds = new Set()) {
       return createCodeBlock({ text: block.data?.html || block.data?.code || textContent, language: block.data?.language || "bash", props, children, id: block.id, seenIds });
     case "codeBlock":
       return createCodeBlock({ text: textContent, language: props.language, props, children, id: block.id, seenIds });
+    case "table":
+    case "blockTable":
+      return createBlockTableBlock({
+        content: block.content,
+        props,
+        rows: block.rows || block.data?.rows,
+        children,
+        id: block.id,
+        seenIds,
+      });
+    case "mathBlock":
+      return createMathBlock({ text: textContent, props, children, id: block.id, seenIds });
     case "delimiter":
     case "divider":
       return createDividerBlock({ props, id: block.id, seenIds });
@@ -279,7 +523,7 @@ function transformBlock(block, seenIds = new Set()) {
         embedMode: props.embedMode || "embed",
         props,
         id: block.id,
-        seenIds
+        seenIds,
       });
     default:
       return createParagraphBlock({ text: block.data?.text || textContent, props, children, id: block.id, seenIds });
@@ -297,6 +541,52 @@ function extractTextFromBlock(block) {
     return block.data.text || block.data.html || block.data.code || "";
   }
   return block.text || "";
+}
+
+/**
+ * Splits a single Markdown table row into trimmed cell strings,
+ * preserving escaped pipes (`\|`) and pipes inside inline code spans (`` `a|b` ``).
+ */
+function splitMarkdownTableRow(line) {
+  let trimmed = line.trim();
+  if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
+  if (trimmed.endsWith("|") && !trimmed.endsWith("\\|")) trimmed = trimmed.slice(0, -1);
+
+  const cells = [];
+  let current = "";
+  let inCode = false;
+
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === "\\" && i + 1 < trimmed.length && trimmed[i + 1] === "|") {
+      current += "|";
+      i++;
+      continue;
+    }
+    if (ch === "`") {
+      inCode = !inCode;
+      current += ch;
+      continue;
+    }
+    if (ch === "|" && !inCode) {
+      cells.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+/**
+ * Checks whether a line is a valid GFM table separator row (e.g. `| --- | :---: | ---: |`).
+ */
+function isMarkdownTableSeparator(line) {
+  if (!line || !line.includes("|") && !line.includes("-")) return false;
+  const cells = splitMarkdownTableRow(line);
+  if (cells.length === 0) return false;
+  return cells.every((cell) => /^:?-{3,}:?$/.test(cell.trim()));
 }
 
 /**
@@ -333,6 +623,36 @@ function convertMarkdownToBlockNoteBlocks(markdownText, seenIds = new Set()) {
 
     const trimmed = line.trim();
     if (!trimmed) continue;
+
+    // Detect GFM Markdown table (header line with '|' + separator line)
+    if (
+      trimmed.includes("|") &&
+      i + 1 < lines.length &&
+      isMarkdownTableSeparator(lines[i + 1].trim())
+    ) {
+      const tableRows = [splitMarkdownTableRow(trimmed)];
+      i += 2; // Skip header and separator lines
+
+      while (i < lines.length) {
+        const rowLine = lines[i].trim();
+        if (!rowLine || !rowLine.includes("|") || rowLine.startsWith("```")) {
+          i--; // Step back so outer loop processes this non-table line
+          break;
+        }
+        tableRows.push(splitMarkdownTableRow(rowLine));
+        i++;
+      }
+
+      blocks.push(
+        createBlockTableBlock({
+          rows: tableRows,
+          headerRows: 1,
+          seenIds,
+          parseMarkdown: true,
+        })
+      );
+      continue;
+    }
 
     // Check for markdown embed directives: ::addDoc{...}, ::embed[...]{...}, [embed: <fileId>]
     const addDocDirectiveMatch = trimmed.match(/^::addDoc\{(.*)\}$/i);
@@ -378,22 +698,25 @@ function convertMarkdownToBlockNoteBlocks(markdownText, seenIds = new Set()) {
     }
 
     if (trimmed.startsWith("# ")) {
-      blocks.push(createHeadingBlock({ text: trimmed.slice(2).trim(), level: 1, seenIds }));
+      blocks.push(createHeadingBlock({ text: trimmed.slice(2).trim(), level: 1, seenIds, parseMarkdown: true }));
     } else if (trimmed.startsWith("## ")) {
-      blocks.push(createHeadingBlock({ text: trimmed.slice(3).trim(), level: 2, seenIds }));
+      blocks.push(createHeadingBlock({ text: trimmed.slice(3).trim(), level: 2, seenIds, parseMarkdown: true }));
     } else if (trimmed.startsWith("### ")) {
-      blocks.push(createHeadingBlock({ text: trimmed.slice(4).trim(), level: 3, seenIds }));
+      blocks.push(createHeadingBlock({ text: trimmed.slice(4).trim(), level: 3, seenIds, parseMarkdown: true }));
+    } else if (/^[-*]\s+\[([ xX])\]\s+/.test(trimmed)) {
+      const m = trimmed.match(/^[-*]\s+\[([ xX])\]\s+(.*)$/);
+      blocks.push(createCheckListItemBlock({ text: m[2].trim(), checked: m[1].toLowerCase() === "x", seenIds, parseMarkdown: true }));
     } else if (trimmed.startsWith("* ") || trimmed.startsWith("- ")) {
-      blocks.push(createBulletListItemBlock({ text: trimmed.slice(2).trim(), seenIds }));
+      blocks.push(createBulletListItemBlock({ text: trimmed.slice(2).trim(), seenIds, parseMarkdown: true }));
     } else if (/^\d+\.\s/.test(trimmed)) {
       const itemText = trimmed.replace(/^\d+\.\s/, "").trim();
-      blocks.push(createNumberedListItemBlock({ text: itemText, seenIds }));
+      blocks.push(createNumberedListItemBlock({ text: itemText, seenIds, parseMarkdown: true }));
     } else if (trimmed.startsWith("> ")) {
-      blocks.push(createQuoteBlock({ text: trimmed.slice(2).trim(), seenIds }));
+      blocks.push(createQuoteBlock({ text: trimmed.slice(2).trim(), seenIds, parseMarkdown: true }));
     } else if (trimmed === "---" || trimmed === "***") {
       blocks.push(createDividerBlock({ seenIds }));
     } else {
-      blocks.push(createParagraphBlock({ text: trimmed, seenIds }));
+      blocks.push(createParagraphBlock({ text: trimmed, seenIds, parseMarkdown: true }));
     }
   }
 
@@ -435,7 +758,7 @@ function createBlocksFromDetails(rawContent) {
 
 /**
  * Validates raw content and returns structured document-editor payload
- * @param {string|Array|Object} rawContent 
+ * @param {string|Array|Object} rawContent
  * @returns {Array<Object>} Document payload structure
  */
 function validateAndTransform(rawContent) {
@@ -444,9 +767,9 @@ function validateAndTransform(rawContent) {
     {
       type: "document-editor",
       data: {
-        blocks: formattedBlocks
-      }
-    }
+        blocks: formattedBlocks,
+      },
+    },
   ];
 }
 
@@ -454,6 +777,8 @@ module.exports = {
   validateAndTransform,
   createBlocksFromDetails,
   transformBlock,
+  createBlockTableBlock,
   convertMarkdownToBlockNoteBlocks,
+  parseInlineMarkdown,
   cleanCodeBlockText,
 };
